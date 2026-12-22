@@ -11,6 +11,9 @@ services:
       HOST: "0.0.0.0"
       PORT: "3100"
       MCP_API_TOKEN: ${MCP_API_TOKEN:?Set a random MCP_API_TOKEN}
+      MCP_OAUTH_PUBLIC_URL: "${MCP_OAUTH_PUBLIC_URL:-}"
+      MCP_OAUTH_APPROVAL_TOKEN: "${MCP_OAUTH_APPROVAL_TOKEN:-}"
+      MCP_OAUTH_STATE_FILE: "/var/lib/mcp-oauth/state.json"
       DOLIBARR_URL: ${DOLIBARR_URL:?Set your Dolibarr API URL}
       DOLIBARR_API_KEY: ${DOLIBARR_API_KEY:?Set dedicated Dolibarr API key}
       MCP_ALLOWED_TOOLS: ${MCP_ALLOWED_TOOLS:?Explicit list of permitted tools required}
@@ -30,6 +33,8 @@ services:
       - "127.0.0.1:13100:3100"
     networks:
       - proxy
+    volumes:
+      - oauth-state:/var/lib/mcp-oauth
     read_only: true
     cap_drop: [ALL]
     tmpfs:
@@ -47,3 +52,6 @@ services:
 networks:
   proxy:
     external: true
+
+volumes:
+  oauth-state:

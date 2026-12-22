@@ -22,6 +22,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { createServer } from "./server.js";
 import dotenv from "dotenv";
+import { installOAuth } from "./security/oauth.js";
 
 dotenv.config({ quiet: true });
 
@@ -112,21 +113,29 @@ function rateLimit(req: Request, res: Response, next: NextFunction) {
 }
 
 // F-01 : jeton Bearer comparé en temps constant (empreintes de même longueur).
+const oauth = process.env.MCP_OAUTH_PUBLIC_URL ? installOAuth(app, rateLimit, {
+  publicUrl: process.env.MCP_OAUTH_PUBLIC_URL,
+  approvalToken: process.env.MCP_OAUTH_APPROVAL_TOKEN ?? "",
+  stateFile: process.env.MCP_OAUTH_STATE_FILE ?? "/var/lib/mcp-oauth/state.json",
+}) : undefined;
 const tokenDigest = createHash("sha256").update(API_TOKEN).digest();
 function authMiddleware(req: Request, res: Response, next: NextFunction) {
-  if (!API_TOKEN) { next(); return; } // MCP_ALLOW_NO_AUTH=1 explicite
+  if (!API_TOKEN && !oauth) { res.locals.principal = "local"; next(); return; } // MCP_ALLOW_NO_AUTH=1 explicite
   const header = req.headers.authorization ?? "";
   const given = header.startsWith("Bearer ") ? header.slice(7) : "";
-  const ok = given !== "" && timingSafeEqual(createHash("sha256").update(given).digest(), tokenDigest);
-  if (!ok) {
+  const staticOk = API_TOKEN !== "" && given !== "" && timingSafeEqual(createHash("sha256").update(given).digest(), tokenDigest);
+  const principal = staticOk ? "static" : oauth?.authenticate(given);
+  if (!principal) {
+    res.setHeader("WWW-Authenticate", oauth?.challenge ?? "Bearer");
     res.status(401).json({ error: "Token invalide" });
     return;
   }
+  res.locals.principal = principal;
   next();
 }
 
 // Sessions MCP actives, avec date de dernière activité (F-03).
-const sessions = new Map<string, { transport: StreamableHTTPServerTransport; lastSeen: number }>();
+const sessions = new Map<string, { transport: StreamableHTTPServerTransport; lastSeen: number; principal: string }>();
 
 async function closeSession(id: string, reason: string) {
   const entry = sessions.get(id);
@@ -158,7 +167,7 @@ app.post("/mcp", rateLimit, authMiddleware, async (req: Request, res: Response) 
     const sessionId = req.headers["mcp-session-id"] as string | undefined;
     let transport: StreamableHTTPServerTransport;
 
-    if (sessionId && sessions.has(sessionId)) {
+    if (sessionId && sessions.get(sessionId)?.principal === res.locals.principal) {
       transport = sessions.get(sessionId)!.transport;
       touch(sessionId);
     } else if (!sessionId && isInitializeRequest(req.body)) {
@@ -174,7 +183,7 @@ app.post("/mcp", rateLimit, authMiddleware, async (req: Request, res: Response) 
         allowedHosts: ALLOWED_HOSTS,
         allowedOrigins: ALLOWED_ORIGINS,
         onsessioninitialized: (id) => {
-          sessions.set(id, { transport, lastSeen: Date.now() });
+          sessions.set(id, { transport, lastSeen: Date.now(), principal: res.locals.principal });
           console.error(JSON.stringify({ ts: new Date().toISOString(), event: "session_opened", session: id }));
         },
       });
@@ -197,7 +206,7 @@ app.post("/mcp", rateLimit, authMiddleware, async (req: Request, res: Response) 
 // GET — flux serveur → client
 app.get("/mcp", rateLimit, authMiddleware, async (req: Request, res: Response) => {
   const sessionId = req.headers["mcp-session-id"] as string | undefined;
-  if (!sessionId || !sessions.has(sessionId)) {
+  if (!sessionId || sessions.get(sessionId)?.principal !== res.locals.principal) {
     res.status(404).json({ error: "Session introuvable" });
     return;
   }
@@ -208,7 +217,7 @@ app.get("/mcp", rateLimit, authMiddleware, async (req: Request, res: Response) =
 // DELETE — fermeture de session
 app.delete("/mcp", rateLimit, authMiddleware, async (req: Request, res: Response) => {
   const sessionId = req.headers["mcp-session-id"] as string | undefined;
-  if (sessionId) await closeSession(sessionId, "client");
+  if (sessionId && sessions.get(sessionId)?.principal === res.locals.principal) await closeSession(sessionId, "client");
   res.status(204).end();
 });
 
@@ -219,7 +228,7 @@ app.get("/health", (_req, res) => {
 
 app.listen(PORT, HOST, () => {
   console.error(
-    `[MCP] Dolibarr — serveur HTTP sur http://${HOST}:${PORT}/mcp · auth : ${API_TOKEN ? "jeton Bearer" : "AUCUNE (MCP_ALLOW_NO_AUTH=1)"} · hôtes acceptés : ${ALLOWED_HOSTS.join(", ")}`
+    `[MCP] Dolibarr — serveur HTTP sur http://${HOST}:${PORT}/mcp · auth : ${oauth ? "OAuth + Bearer" : API_TOKEN ? "jeton Bearer" : "AUCUNE (MCP_ALLOW_NO_AUTH=1)"} · hôtes acceptés : ${ALLOWED_HOSTS.join(", ")}`
   );
 });
 

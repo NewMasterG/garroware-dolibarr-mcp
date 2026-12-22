@@ -17,6 +17,7 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=builder --chown=node:node /app/package.json ./
 COPY --from=builder --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/build ./build
+RUN mkdir -p /var/lib/mcp-oauth && chown node:node /var/lib/mcp-oauth && chmod 700 /var/lib/mcp-oauth
 USER node
 EXPOSE 3100
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s \

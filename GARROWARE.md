@@ -13,7 +13,7 @@ Maintained fork of [digitalfactorysn/mcp-dolibarr](https://github.com/digitalfac
 - The upstream root-password SSH deployment workflow has been removed on the GarroWare branch.
 - Controlled writes use separate, scalar-only schemas and narrow payloads. Draft invoice/proposal creation and line addition use Dolibarr 24.0.3 REST contracts; line addition requires a fresh confirmed draft read. Explicit price, VAT and product/service type are required. No Senegal-specific VAT defaults or hard-coded author IDs are used.
 - Readback distinguishes acknowledged from verified writes. An uncertain write must never be retried automatically. There is no durable idempotency, transactional locking across external writers, or guarantee that custom Dolibarr triggers are side-effect-free.
-- **Not yet guaranteed:** completeness of financial KPI tools, all optional module responses, live CRUD integration, external ChatGPT authentication compatibility, correctness of other upstream workflows.
+- **Not yet guaranteed:** completeness of financial KPI tools, all optional module responses, live CRUD integration, live ChatGPT authentication interoperability, correctness of other upstream workflows.
 
 ## Local validation
 
@@ -33,10 +33,31 @@ These commands run in GitHub Actions on feature branches; they do not prove comp
 2. Set the environment variables from `deploy/.env.example` in Dockhand (Git stack, branch `garroware/hardening`, Compose path `deploy/compose.yaml`), or copy it to `deploy/.env`. Replace placeholders; generate a token using `openssl rand -hex 16` for 32 hex characters (128 bits), or `openssl rand -hex 32` for 64 characters. Protect any local file with `chmod 600`. Compose does not require a separate `env_file`; the UI can supply interpolation values.
 3. Check that the existing VPS architecture, port 13100, Docker networks, DNS, authentication scheme and the actual Dolibarr API URL match the host.
 4. Only after explicit authorization: run `docker compose --env-file .env -f compose.yaml config` and `docker compose --env-file .env -f compose.yaml up -d --build` from the `deploy` directory.
-5. The example Caddy listener is **localhost-only** and only suitable for a private, trusted tunnel to a local port. An authenticating Caddy proxy **must never** be exposed directly to the Internet.
+5. For public ChatGPT access use the OAuth configuration below. The optional localhost-only token-injecting proxy is not suitable for public exposure.
 6. Verify session creation, tool discovery (25 in read-only mode or 38 with the complete controlled profile), negative authorization tests, reads on fixtures, and individually test writes on disposable business records before routine use. Compare readbacks with Dolibarr UI.
 
-The integration does **not** add OAuth. ChatGPT's acceptance of a raw Bearer-only MCP endpoint must be verified in the specific account; use a suitably secured transport or identity layer rather than publicly exposing an authentication-injecting proxy.
+## ChatGPT OAuth (single owner)
+
+Set these additional variables in Dockhand:
+```dotenv
+MCP_OAUTH_PUBLIC_URL=https://YOUR-DOLIBARR-HOST/mcp
+MCP_OAUTH_APPROVAL_TOKEN=REPLACE_WITH_SEPARATE_RANDOM_SECRET
+```
+Generate the approval secret locally using `openssl rand -hex 32`. Keep the existing MCP API token and Dolibarr API key separate. Never commit any of them.
+
+For the existing Dolibarr HTTPS virtual host, replace the MCP-only route with this matcher and retain the existing Dolibarr fallback:
+```caddyfile
+@dolibarrMcp path /mcp /mcp/oauth/* /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server/mcp /.well-known/oauth-protected-resource /.well-known/oauth-authorization-server
+handle @dolibarrMcp {
+    reverse_proxy garroware-dolibarr-mcp:3100 {
+        header_up Host 127.0.0.1:3100
+        flush_interval -1
+    }
+}
+```
+Do not inject an Authorization header. Validate/reload Caddy, rebuild the stack, then check both discovery endpoints return JSON and unauthenticated /mcp returns 401 with a Bearer challenge. In ChatGPT create an OAuth custom connector using the public /mcp URL, leaving client credentials empty for dynamic registration. Enter the approval secret only on your own HTTPS authorization page.
+
+OAuth uses authorization code + S256 PKCE, ChatGPT HTTPS callback allowlisting, resource validation, one-time codes, hashed opaque access/refresh tokens (1h/30d), refresh rotation, and revocation. An existing MCP session is bound to the authenticated grant family. The named oauth-state volume persists credentials across container recreation; use one server process per volume. The single dolibarr scope grants the configured tool allowlist; it is not per-user or per-tool authorization. Only dynamic registration is supported, capped at 500 clients; live ChatGPT interoperability still requires testing. Rotating the approval secret does not revoke existing grants; for complete revocation stop the stack, remove only its OAuth state volume, rotate secrets as needed and recreate/reconnect. No additional service or database is required.
 
 ## Controlled operations and exclusions
 
