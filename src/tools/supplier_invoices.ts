@@ -2,7 +2,7 @@ import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { DolibarrAPI } from '../api.js';
 
 export const supplierInvoiceTools: Tool[] = [
-  { name: 'list_supplier_invoices', description: 'Lister les factures fournisseurs. Statut: 0=Brouillon, 1=Validée/Impayée, 2=Payée, 3=Abandonnée', inputSchema: { type: 'object', properties: { limit: { type: 'number' }, page: { type: 'number' }, status: { type: 'number', description: '0=Brouillon, 1=Impayée, 2=Payée, 3=Abandonnée' }, thirdparty_ids: { type: 'string' }, sqlfilters: { type: 'string' } } } },
+  { name: 'list_supplier_invoices', description: 'Lister les factures fournisseurs. Statut: draft, unpaid, paid, cancelled', inputSchema: { type: 'object', properties: { limit: { type: 'number' }, page: { type: 'number' }, status: { type: 'string', enum: ['draft', 'unpaid', 'paid', 'cancelled'] }, thirdparty_ids: { type: 'string' }, sqlfilters: { type: 'string' } } } },
   { name: 'get_supplier_invoice', description: "Obtenir les détails d'une facture fournisseur", inputSchema: { type: 'object', properties: { id: { type: 'number' } }, required: ['id'] } },
   { name: 'create_supplier_invoice', description: 'Créer une facture fournisseur brouillon', inputSchema: { type: 'object', properties: { socid: { type: 'number', description: 'ID du fournisseur' }, ref_supplier: { type: 'string', description: 'Référence facture fournisseur' }, date: { type: 'string', description: 'Date ISO 8601' }, note_public: { type: 'string' }, cond_reglement_id: { type: 'number' }, mode_reglement_id: { type: 'number' } }, required: ['socid'] } },
   { name: 'add_supplier_invoice_line', description: "Ajouter une ligne à une facture fournisseur avec vérification stricte du prix et de la description", inputSchema: { type: 'object', properties: { id: { type: 'number', description: 'ID de la facture fournisseur' }, desc: { type: 'string', description: 'Description' }, description: { type: 'string', description: 'Description alternative' }, subprice: { type: 'number', description: 'Prix unitaire HT' }, pu_ht: { type: 'number', description: 'Prix unitaire HT (alias)' }, qty: { type: 'number', description: 'Quantité' }, tva_tx: { type: 'number', description: 'Taux TVA %' }, fk_product: { type: 'number', description: 'ID produit/service' }, remise_percent: { type: 'number', description: 'Remise %' } }, required: ['id', 'qty'] } },
@@ -27,7 +27,7 @@ export async function handleSupplierInvoiceTool(name: string, args: Record<strin
     }
     case 'create_supplier_invoice': {
       const date = args.date ? Math.floor(new Date(args.date as string).getTime() / 1000) : Math.floor(Date.now() / 1000);
-      const id = await api.post<number>('/supplierinvoices', { ...args, date, fk_user_author: Number(args.fk_user_author) || 1 });
+      const id = await api.post<number>('/supplierinvoices', { ...args, date });
       const created = await api.get<Record<string, unknown>>(`/supplierinvoices/${id}`).catch(() => null);
       return JSON.stringify({
         applied: true,
