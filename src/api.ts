@@ -1,3 +1,4 @@
+import { garrowareProfile, controlledWriteEnabled, isControlledWriteRoute } from './security/profile.js';
 import axios, { AxiosInstance, AxiosResponse } from 'axios';
 import { maskSetupResponse } from './security/secrets.js';
 
@@ -38,6 +39,7 @@ export class DolibarrAPI {
         'DOLAPIKEY': apiKey,
       },
       timeout: 30000,
+      maxRedirects: 0, // A redirect must never forward DOLAPIKEY to another host.
     });
 
     // Interceptor for clean error messages
@@ -109,32 +111,35 @@ export class DolibarrAPI {
     return endpoint.startsWith('/setup/conf') ? maskSetupResponse(endpoint, response.data) as T : response.data;
   }
 
-  private assertWriteAllowed(method: string): void {
+  private assertWriteAllowed(method: string, endpoint: string): void {
     if (process.env.MCP_READ_ONLY === '1' || process.env.MCP_READ_ONLY === 'true') {
       throw new DolibarrAPIError(`MCP_READ_ONLY: ${method} blocked`, 403, undefined, method);
+    }
+    if (garrowareProfile() && (!controlledWriteEnabled() || !isControlledWriteRoute(method, endpoint))) {
+      throw new DolibarrAPIError('GarroWare controlled write policy: operation blocked', 403, undefined, method);
     }
   }
 
   async post<T = unknown>(endpoint: string, data?: unknown): Promise<T> {
-    this.assertWriteAllowed('POST');
+    this.assertWriteAllowed('POST', endpoint);
     const response: AxiosResponse<T> = await this.client.post(DolibarrAPI.assertSafeEndpoint(endpoint), data);
     return response.data;
   }
 
   async put<T = unknown>(endpoint: string, data?: unknown): Promise<T> {
-    this.assertWriteAllowed('PUT');
+    this.assertWriteAllowed('PUT', endpoint);
     const response: AxiosResponse<T> = await this.client.put(DolibarrAPI.assertSafeEndpoint(endpoint), data);
     return response.data;
   }
 
   async patch<T = unknown>(endpoint: string, data?: unknown): Promise<T> {
-    this.assertWriteAllowed('PATCH');
+    this.assertWriteAllowed('PATCH', endpoint);
     const response: AxiosResponse<T> = await this.client.patch(DolibarrAPI.assertSafeEndpoint(endpoint), data);
     return response.data;
   }
 
   async delete<T = unknown>(endpoint: string): Promise<T> {
-    this.assertWriteAllowed('DELETE');
+    this.assertWriteAllowed('DELETE', endpoint);
     const response: AxiosResponse<T> = await this.client.delete(DolibarrAPI.assertSafeEndpoint(endpoint));
     return response.data;
   }

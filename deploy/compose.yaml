@@ -7,16 +7,16 @@ services:
       dockerfile: Dockerfile
     container_name: garroware-dolibarr-mcp
     restart: unless-stopped
-    env_file: .env
     environment:
       HOST: "0.0.0.0"
       PORT: "3100"
       MCP_API_TOKEN: ${MCP_API_TOKEN:?Set a random MCP_API_TOKEN}
       DOLIBARR_URL: ${DOLIBARR_URL:?Set your Dolibarr API URL}
-      DOLIBARR_API_KEY: ${DOLIBARR_API_KEY:?Set dedicated read-only API key}
+      DOLIBARR_API_KEY: ${DOLIBARR_API_KEY:?Set dedicated Dolibarr API key}
       MCP_ALLOWED_TOOLS: ${MCP_ALLOWED_TOOLS:?Explicit list of permitted tools required}
       GARROWARE_REQUIRE_ALLOWLIST: "1"
-      MCP_READ_ONLY: "1"
+      MCP_READ_ONLY: "${MCP_READ_ONLY:-1}"
+      MCP_CONTROLLED_WRITE: "${MCP_CONTROLLED_WRITE:-0}"
       MCP_STRICT_ARGS: "1"
       MCP_SAFE_FILTERS_ONLY: "1"
       MCP_MAX_LIMIT: "50"

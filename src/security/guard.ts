@@ -1,3 +1,4 @@
+import { garrowareProfile, controlledWriteEnabled, isGarroWareRead, isGarroWareWrite } from './profile.js';
 /**
  * Garde-fous centraux des appels d'outils (audit de sécurité du 26/11/2026, OWASP MCP Top 10).
  *
@@ -52,6 +53,7 @@ export function isToolEnabled(name: string): boolean {
   const csv = process.env.MCP_ALLOWED_TOOLS;
   if (csv !== undefined && !new Set(csv.split(",").map(s => s.trim()).filter(Boolean)).has(name)) return false;
   if (csv === undefined && envFlag("GARROWARE_REQUIRE_ALLOWLIST")) return false;
+  if (garrowareProfile() && !isGarroWareRead(name) && !(controlledWriteEnabled() && isGarroWareWrite(name))) return false;
   if (envFlag("MCP_READ_ONLY") && !isReadOnlyTool(name)) return false;
   return !disabledPatterns().some((p) => (p.endsWith("*") ? name.startsWith(p.slice(0, -1)) : name === p));
 }
