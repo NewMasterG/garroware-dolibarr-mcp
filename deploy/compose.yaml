@@ -1,0 +1,43 @@
+# Not activated automatically. No remote deployment workflow.
+# Run from deploy/: docker compose --env-file .env -f compose.yaml up -d --build
+services:
+  dolibarr-mcp:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: garroware-dolibarr-mcp
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3100"
+      MCP_API_TOKEN: ${MCP_API_TOKEN:?Set a random MCP_API_TOKEN}
+      DOLIBARR_URL: ${DOLIBARR_URL:?Set your Dolibarr API URL}
+      DOLIBARR_API_KEY: ${DOLIBARR_API_KEY:?Set dedicated read-only API key}
+      MCP_ALLOWED_TOOLS: ${MCP_ALLOWED_TOOLS:?Explicit list of permitted tools required}
+      GARROWARE_REQUIRE_ALLOWLIST: "1"
+      MCP_READ_ONLY: "1"
+      MCP_STRICT_ARGS: "1"
+      MCP_SAFE_FILTERS_ONLY: "1"
+      MCP_MAX_LIMIT: "50"
+      MCP_MAX_RESULT_CHARS: "50000"
+      MCP_MAX_SESSIONS: "20"
+      MCP_SESSION_TTL_MIN: "15"
+      MCP_RATE_LIMIT_PER_MIN: "120"
+      MCP_ALLOWED_HOSTS: "127.0.0.1:3100,localhost:3100"
+      MCP_ALLOWED_ORIGINS: ""
+    ports:
+      - "127.0.0.1:13100:3100"
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:noexec,nosuid,size=16m
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
