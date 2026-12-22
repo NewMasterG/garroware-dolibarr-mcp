@@ -92,6 +92,9 @@ export function installOAuth(app:Express,limit:RequestHandler,config:{publicUrl:
        (q.scope!==undefined&&q.scope!==SCOPE)||(q.state!==undefined&&!str(q.state)))return err(res,"invalid_request");
     if(pending.size>=300)return err(res,"temporarily_unavailable",503);
     const ticket=random();pending.set(hash(ticket),{client,redirect,challenge:ch,state:str(q.state),exp:now()+CODE});
+    // HTML form POSTs send Origin: null under no-referrer; preserve the origin
+    // without leaking the authorization query or accepting cross-origin submissions.
+    res.setHeader("Referrer-Policy","strict-origin");
     res.type("html").send('<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GarroWare Dolibarr</title><h1>Autorizza ChatGPT</h1><p>Consenti accesso agli strumenti Dolibarr MCP configurati, inclusa la scrittura se abilitata. Inserisci il token di approvazione OAuth del tuo server.</p><form method="post" action="/mcp/oauth/authorize"><input type="hidden" name="ticket" value="'+ticket+'"><label>Token di approvazione <input type="password" name="approval" required autocomplete="off"></label> <button type="submit">Autorizza</button></form></html>');
   });
   app.post(root+"/authorize",(req,res)=>{

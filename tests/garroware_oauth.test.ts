@@ -29,7 +29,7 @@ describe("GarroWare OAuth", () => {
     await once(server, "listening");
     const base = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
     const root = base + "/mcp/oauth";
-    const post = (path: string, values: Record<string, string>) => fetch(root + path, { method: "POST", body: new URLSearchParams(values), redirect: "manual" });
+    const post = (path: string, values: Record<string, string>, origin?: string) => fetch(root + path, { method: "POST", headers: origin ? {Origin: origin} : undefined, body: new URLSearchParams(values), redirect: "manual" });
     const register = (uri: string) => fetch(root + "/register", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({redirect_uris:[uri],token_endpoint_auth_method:"none"}) });
     try {
       expect(oauth.challenge).toContain(resource.replace("/mcp", "/.well-known/oauth-protected-resource/mcp"));
@@ -48,10 +48,13 @@ describe("GarroWare OAuth", () => {
       const ticket = async () => {
         const res = await authorize(query);
         expect(res.status).toBe(200);
+        expect(res.headers.get("referrer-policy")).toBe("strict-origin");
         return (await res.text()).match(/name="ticket" value="([^"]+)"/)![1];
       };
       expect((await post("/authorize",{ticket:await ticket(),approval:"incorrect"})).status).toBe(403);
-      const approved = await post("/authorize",{ticket:await ticket(),approval});
+      expect((await post("/authorize",{ticket:await ticket(),approval},"https://other.example")).status).toBe(403);
+      expect((await post("/authorize",{ticket:await ticket(),approval},"null")).status).toBe(403);
+      const approved = await post("/authorize",{ticket:await ticket(),approval},new URL(resource).origin);
       expect(approved.status).toBe(303);
       const callback = new URL(approved.headers.get("location")!);
       expect(callback.searchParams.get("state")).toBe("test-state");
