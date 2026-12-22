@@ -5,13 +5,13 @@ import { maskPaymentUrls } from '../utils/security.js';
 export const invoiceTools: Tool[] = [
   {
     name: 'list_invoices',
-    description: 'Lister les factures avec filtres avancés (statut, tiers, date). Statut: 0=Brouillon, 1=Ouverte/Impayée, 2=Payée, 3=Abandonnée',
+    description: 'Lister les factures avec filtres avancés (statut, tiers, date). Statut: draft, unpaid, paid, cancelled',
     inputSchema: {
       type: 'object',
       properties: {
         limit: { type: 'number', description: 'Nombre max (défaut: 100)' },
         page: { type: 'number', description: 'Page de pagination' },
-        status: { type: 'number', description: '0=Brouillon, 1=Impayée, 2=Payée, 3=Abandonnée' },
+        status: { type: 'string', enum: ['draft', 'unpaid', 'paid', 'cancelled'], description: 'Statut Dolibarr 24' },
         thirdparty_ids: { type: 'string', description: 'ID(s) tiers, séparés par virgule' },
         sqlfilters: { type: 'string', description: "Filtre SQL: ex: (t.date_lim_reglement:lt:'2024-12-31')" },
       },
@@ -207,8 +207,7 @@ export async function handleInvoiceTool(name: string, args: Record<string, unkno
       }
 
       const date = args.date ? Math.floor(new Date(args.date as string).getTime() / 1000) : Math.floor(Date.now() / 1000);
-      const payload = { ...args, date, fk_user_author: Number(args.fk_user_author) || 1 };
-      delete (payload as Record<string, unknown>).date;
+      const payload = { ...args, date };
       const id = await api.post<number>('/invoices', payload);
       const created = await api.get<Record<string, unknown>>(`/invoices/${id}`).catch(() => null);
       return JSON.stringify({
