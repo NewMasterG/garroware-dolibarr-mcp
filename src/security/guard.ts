@@ -1,3 +1,4 @@
+import { garrowareProfile, controlledWriteEnabled, isGarroWareRead, isGarroWareWrite } from './profile.js';
 /**
  * Garde-fous centraux des appels d'outils (audit de sécurité du 26/11/2026, OWASP MCP Top 10).
  *
@@ -12,7 +13,7 @@
 export interface ToolDefinition {
   name: string;
   description?: string;
-  inputSchema: { type?: string; properties?: Record<string, { type?: string | string[] }>; required?: string[] };
+  inputSchema: { type?: string; properties?: Record<string, { type?: string | string[]; enum?: unknown[] }>; required?: string[] };
   annotations?: Record<string, unknown>;
 }
 
@@ -49,6 +50,10 @@ function disabledPatterns(): string[] {
 
 /** Outil disponible selon MCP_READ_ONLY et MCP_DISABLED_TOOLS. */
 export function isToolEnabled(name: string): boolean {
+  const csv = process.env.MCP_ALLOWED_TOOLS;
+  if (csv !== undefined && !new Set(csv.split(",").map(s => s.trim()).filter(Boolean)).has(name)) return false;
+  if (csv === undefined && envFlag("GARROWARE_REQUIRE_ALLOWLIST")) return false;
+  if (garrowareProfile() && !isGarroWareRead(name) && !(controlledWriteEnabled() && isGarroWareWrite(name))) return false;
   if (envFlag("MCP_READ_ONLY") && !isReadOnlyTool(name)) return false;
   return !disabledPatterns().some((p) => (p.endsWith("*") ? name.startsWith(p.slice(0, -1)) : name === p));
 }
@@ -57,6 +62,11 @@ export function isToolEnabled(name: string): boolean {
 export function exposeTools<T extends ToolDefinition>(tools: T[]): T[] {
   return tools.filter((t) => isToolEnabled(t.name)).map((t) => ({
     ...t,
+    ...(envFlag("MCP_SAFE_FILTERS_ONLY") ? {
+      inputSchema: { ...t.inputSchema, properties: Object.fromEntries(
+        Object.entries(t.inputSchema.properties ?? {}).filter(([key]) => key !== "sqlfilters" && key !== "sortfield"),
+      ) },
+    } : {}),
     annotations: t.annotations ?? {
       readOnlyHint: isReadOnlyTool(t.name),
       destructiveHint: !isReadOnlyTool(t.name) && isDestructiveTool(t.name),
@@ -81,9 +91,29 @@ function isPositiveInt(value: unknown): boolean {
  * ou les transmettent comme corps JSON, jamais dans l'adresse).
  */
 export function checkArguments(tool: ToolDefinition, args: Record<string, unknown>): { args: Record<string, unknown> } | { error: string } {
+  if (!args || typeof args !== "object" || Array.isArray(args)) return { error: "Arguments must be an object" };
   const props = tool.inputSchema?.properties ?? {};
+  const strict = envFlag("MCP_STRICT_ARGS");
+  if (strict) for (const key of tool.inputSchema.required ?? []) {
+    if (args[key] === undefined || args[key] === null || args[key] === "") return { error: `Missing required parameter: ${key}` };
+  }
   const out: Record<string, unknown> = { ...args };
   for (const [key, value] of Object.entries(args)) {
+    if (envFlag("MCP_SAFE_FILTERS_ONLY") && (key === "sqlfilters" || key === "sortfield")) {
+      return { error: `Disallowed filter: ${key}` };
+    }
+    if (strict) {
+      if (!Object.prototype.hasOwnProperty.call(props, key)) return { error: `Unknown parameter: ${key}` };
+      if (value === undefined || value === null) return { error: `Invalid null parameter: ${key}` };
+      const spec = props[key];
+      const types = Array.isArray(spec.type) ? spec.type : spec.type ? [spec.type] : [];
+      if (spec.enum && !spec.enum.includes(value)) return { error: `Invalid enumerated value: ${key}` };
+      if (types.includes("string") && !types.includes("number") && typeof value !== "string") return { error: `Expected string: ${key}` };
+      if (types.includes("boolean") && typeof value !== "boolean") return { error: `Expected boolean: ${key}` };
+      if (types.includes("array") && !Array.isArray(value)) return { error: `Expected array: ${key}` };
+      if (types.includes("object") && (typeof value !== "object" || Array.isArray(value))) return { error: `Expected object: ${key}` };
+      if (types.includes("integer") && (!isNumberLike(value) || !Number.isSafeInteger(Number(value)))) return { error: `Expected integer: ${key}` };
+    }
     if (value === undefined || value === null || value === "") continue;
     const declared = props[key]?.type;
     const types = Array.isArray(declared) ? declared : declared ? [declared] : [];

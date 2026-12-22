@@ -1,0 +1,18 @@
+# OPTIONAL; host-installed Caddy only. This endpoint MUST remain loopback-only.
+# Caddy process environment GARROWARE_DOLIBARR_MCP_TOKEN must match MCP_API_TOKEN.
+# Never expose a credential-injecting reverse proxy to a public or untrusted network.
+http://127.0.0.1:13101 {
+    bind 127.0.0.1
+
+    @mcp path /mcp
+    handle @mcp {
+        reverse_proxy 127.0.0.1:13100 {
+            header_up Host 127.0.0.1:3100
+            header_up Authorization "Bearer {$GARROWARE_DOLIBARR_MCP_TOKEN}"
+        }
+    }
+
+    handle {
+        respond "Not Found" 404
+    }
+}

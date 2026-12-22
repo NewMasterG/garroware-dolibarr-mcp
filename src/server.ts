@@ -7,6 +7,8 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import dotenv from "dotenv";
 import { DolibarrAPI } from "./api.js";
 import { checkArguments, exposeTools, isToolEnabled, wrapResult, type ToolDefinition } from "./security/guard.js";
+import { GARROWARE_WRITE_TOOLS, garrowareProfile, isGarroWareWrite } from "./security/profile.js";
+import { handleControlledWrite } from "./security/controlled-write.js";
 import { logToolCall } from "./security/audit-log.js";
 
 import { thirdpartyTools, handleThirdpartyTool } from "./tools/thirdparties.js";
@@ -128,7 +130,11 @@ export function createServer(): Server {
   const server = new Server({ name: "mcp-dolibarr", version: "6.0.0" }, { capabilities: { tools: {} } });
   // Audit 26/11/2026 : outils annotes et filtres (MCP_READ_ONLY, MCP_DISABLED_TOOLS), arguments
   // controles avant tout appel (F-04), donnees renvoyees balisees comme non fiables (F-05), journal (F-09).
-  const tools = exposeTools(ALL_TOOLS as unknown as ToolDefinition[]);
+  const candidates = ALL_TOOLS as unknown as ToolDefinition[];
+  // The protected profile substitutes audited, narrow implementations for upstream writes.
+  const tools = exposeTools(garrowareProfile()
+    ? [...candidates.filter(t => !isGarroWareWrite(t.name)), ...GARROWARE_WRITE_TOOLS]
+    : candidates);
   const byName = new Map(tools.map((t) => [t.name, t]));
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
@@ -143,7 +149,9 @@ export function createServer(): Server {
     const checked = checkArguments(tool, (rawArgs as Record<string, unknown>) || {});
     if ("error" in checked) return refuse(checked.error);
     try {
-      const result = await routeTool(name, checked.args, api);
+      const result = garrowareProfile() && isGarroWareWrite(name)
+        ? await handleControlledWrite(name, checked.args, api)
+        : await routeTool(name, checked.args, api);
       logToolCall(name, checked.args, "ok", Date.now() - t0);
       return { content: [{ type: "text" as const, text: wrapResult(result) }] };
     } catch (error) {

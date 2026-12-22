@@ -259,9 +259,9 @@ export async function handleProjectTool(name: string, args: Record<string, unkno
     case 'get_project': {
       const [project, tasks] = await Promise.all([
         api.get(`/projects/${args.id}`),
-        api.get('/tasks', { project_id: args.id, limit: 100 }),
+        api.get('/tasks', { sqlfilters: `(t.fk_projet:=:'${Number(args.id)}')`, limit: 100 }),
       ]);
-      return JSON.stringify({ project, tasks }, null, 2);
+      return JSON.stringify({ project, tasks, tasks_may_be_truncated: Array.isArray(tasks) && tasks.length >= 100 }, null, 2);
     }
     case 'create_project': {
       const date_start = args.date_start ? Math.floor(new Date(args.date_start as string).getTime() / 1000) : null;
@@ -272,7 +272,7 @@ export async function handleProjectTool(name: string, args: Record<string, unkno
     }
     case 'list_tasks': {
       const params: Record<string, unknown> = { limit: args.limit || 100 };
-      if (args.project_id) params.filters = `fk_projet:${args.project_id}`;
+      if (args.project_id) params.sqlfilters = `(t.fk_projet:=:'${Number(args.project_id)}')`;
       const data = await api.get('/tasks', params);
       return JSON.stringify(data, null, 2);
     }
