@@ -162,8 +162,7 @@ export async function handleThirdpartyTool(name: string, args: Record<string, un
         }
       }
 
-      console.log(`[create_thirdparty] Route utilisée : POST ${route}`);
-      console.log(`[create_thirdparty] Payload envoyé :`, JSON.stringify(payload));
+      // Never log business payloads such as addresses, tax IDs or e-mails.
 
       try {
         const id = await api.post<number>(route, payload);
@@ -191,15 +190,11 @@ export async function handleThirdpartyTool(name: string, args: Record<string, un
           thirdparty: created || { id, ...payload },
         }, null, 2);
       } catch (err: any) {
-        console.error(`[create_thirdparty] Erreur Dolibarr sur POST ${route}:`, err);
+        console.error(JSON.stringify({ event: 'thirdparty_create_failed', status: err?.status ?? null }));
         return JSON.stringify({
-          applied: false,
-          verified: false,
-          circuit_breaker: 'TRIGGERED',
-          route_used: `POST ${route}`,
-          error: err.message,
-          dolibarr_error_body: err.dolibarrData || null,
-          payload_sent: payload,
+          applied: false, verified: false, circuit_breaker: 'TRIGGERED',
+          route_used: `POST ${route}`, status: err?.status ?? null,
+          error: 'Request rejected. Check server logs.',
         }, null, 2);
       }
     }
