@@ -46,10 +46,7 @@ export class DolibarrAPI {
       (error) => {
         if (error.response) {
           const status = error.response.status;
-          const data = error.response.data;
           const method = error.config?.method?.toUpperCase() || 'REQUEST';
-          const url = error.config?.url || '';
-          const message = data?.error?.message || data?.message || data?.error || error.message;
 
           let context = '';
           if (status === 401) context = ' (Clé API invalide ou permissions insuffisantes)';
@@ -57,26 +54,18 @@ export class DolibarrAPI {
           if (status === 404) context = ' (Ressource introuvable - vérifiez que le module est activé dans Dolibarr)';
           if (status === 500) context = ' (Erreur interne Dolibarr - vérifiez les logs)';
 
-          const bodyDetail = typeof data === 'object' && data !== null ? ` | Corps: ${JSON.stringify(data)}` : '';
-          console.error(`[DolibarrAPI] Erreur ${status} sur ${method} ${url}:`, data);
-
-          throw new DolibarrAPIError(
-            `Dolibarr API Error [${status}] on ${method} ${url}${context}: ${message}${bodyDetail}`,
-            status,
-            url,
-            method,
-            data
-          );
+          console.error(JSON.stringify({ event: 'dolibarr_api_error', status, method }));
+          throw new DolibarrAPIError(`Dolibarr API Error [${status}] on ${method}${context}`, status, undefined, method);
         }
         if (error.request) {
           throw new DolibarrAPIError(
-            `Dolibarr: Pas de réponse du serveur sur ${error.config?.method?.toUpperCase() || ''} ${error.config?.url || ''}. Vérifiez que l'instance Dolibarr configurée est accessible.`,
+            'Dolibarr: Pas de réponse du serveur.',
             undefined,
-            error.config?.url,
+            undefined,
             error.config?.method?.toUpperCase()
           );
         }
-        throw new DolibarrAPIError(`Dolibarr Request Error: ${error.message}`);
+        throw new DolibarrAPIError('Dolibarr Request Error: request failed.');
       }
     );
   }
@@ -120,22 +109,32 @@ export class DolibarrAPI {
     return endpoint.startsWith('/setup/conf') ? maskSetupResponse(endpoint, response.data) as T : response.data;
   }
 
+  private assertWriteAllowed(method: string): void {
+    if (process.env.MCP_READ_ONLY === '1' || process.env.MCP_READ_ONLY === 'true') {
+      throw new DolibarrAPIError(`MCP_READ_ONLY: ${method} blocked`, 403, undefined, method);
+    }
+  }
+
   async post<T = unknown>(endpoint: string, data?: unknown): Promise<T> {
+    this.assertWriteAllowed('POST');
     const response: AxiosResponse<T> = await this.client.post(DolibarrAPI.assertSafeEndpoint(endpoint), data);
     return response.data;
   }
 
   async put<T = unknown>(endpoint: string, data?: unknown): Promise<T> {
+    this.assertWriteAllowed('PUT');
     const response: AxiosResponse<T> = await this.client.put(DolibarrAPI.assertSafeEndpoint(endpoint), data);
     return response.data;
   }
 
   async patch<T = unknown>(endpoint: string, data?: unknown): Promise<T> {
+    this.assertWriteAllowed('PATCH');
     const response: AxiosResponse<T> = await this.client.patch(DolibarrAPI.assertSafeEndpoint(endpoint), data);
     return response.data;
   }
 
   async delete<T = unknown>(endpoint: string): Promise<T> {
+    this.assertWriteAllowed('DELETE');
     const response: AxiosResponse<T> = await this.client.delete(DolibarrAPI.assertSafeEndpoint(endpoint));
     return response.data;
   }
