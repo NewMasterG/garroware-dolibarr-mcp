@@ -51,6 +51,8 @@ export function installOAuth(app:Express,limit:RequestHandler,config:{publicUrl:
     for(const [k,v] of Object.entries(data.tokens))if(v.exp<=t)delete data.tokens[k];
   }
   function err(res:Response,error:string,status=400){res.status(status).json({error});}
+  // Do not log request URLs, headers, tickets, authorization codes or credentials.
+  function audit(event:string,reason?:string){console.error(JSON.stringify({event,...(reason?{reason}:{})}));}
   const secure:RequestHandler=(_req,res,next)=>{
     res.set({"Cache-Control":"no-store",Pragma:"no-cache","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"});
     if(failed){err(res,"temporarily_unavailable",503);return;}next();
@@ -95,16 +97,20 @@ export function installOAuth(app:Express,limit:RequestHandler,config:{publicUrl:
     // HTML form POSTs send Origin: null under no-referrer; preserve the origin
     // without leaking the authorization query or accepting cross-origin submissions.
     res.setHeader("Referrer-Policy","strict-origin");
+    // Chrome applies form-action to redirects too. The callback was already
+    // validated against the exact ChatGPT HTTPS redirect allowlist above.
+    res.setHeader("Content-Security-Policy","default-src 'none'; form-action 'self' "+redirect+"; frame-ancestors 'none'; base-uri 'none'");
     res.type("html").send('<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GarroWare Dolibarr</title><h1>Autorizza ChatGPT</h1><p>Consenti accesso agli strumenti Dolibarr MCP configurati, inclusa la scrittura se abilitata. Inserisci il token di approvazione OAuth del tuo server.</p><form method="post" action="/mcp/oauth/authorize"><input type="hidden" name="ticket" value="'+ticket+'"><label>Token di approvazione <input type="password" name="approval" required autocomplete="off"></label> <button type="submit">Autorizza</button></form></html>');
   });
   app.post(root+"/authorize",(req,res)=>{
-    if(req.headers.origin&&req.headers.origin!==base)return err(res,"access_denied",403);
+    if(req.headers.origin&&req.headers.origin!==base){audit("oauth_approval_denied","origin");return err(res,"access_denied",403);}
     const b=req.body??{},key=hash(str(b.ticket)),g=pending.get(key);pending.delete(key);
-    if(!g||g.exp<=now()||!equal(str(b.approval),config.approvalToken))return err(res,"access_denied",403);
+    if(!g||g.exp<=now()){audit("oauth_approval_denied","ticket_missing_or_expired");return err(res,"access_denied",403);}
+    if(!equal(str(b.approval),config.approvalToken)){audit("oauth_approval_denied","approval_mismatch");return err(res,"access_denied",403);}
     sweep();if(Object.keys(data.codes).length>=500)return err(res,"temporarily_unavailable",503);
     const code=random();data.codes[hash(code)]={...g,exp:now()+CODE};save();
     const redirect=new URL(g.redirect);redirect.searchParams.set("code",code);redirect.searchParams.set("iss",resource);
-    if(g.state)redirect.searchParams.set("state",g.state);res.redirect(303,redirect.href);
+    if(g.state)redirect.searchParams.set("state",g.state);audit("oauth_approval_granted");res.redirect(303,redirect.href);
   });
   app.post(root+"/token",(req,res)=>{
     sweep();const b=req.body??{},client=str(b.client_id);
@@ -116,7 +122,7 @@ export function installOAuth(app:Express,limit:RequestHandler,config:{publicUrl:
       if(!g||g.exp<=now()||g.client!==client||g.redirect!==b.redirect_uri||!/^[A-Za-z0-9._~-]{43,128}$/.test(v)||!equal(pkce(v),g.challenge))
         return err(res,"invalid_grant");
       if(Object.keys(data.tokens).length>=2000)return err(res,"temporarily_unavailable",503);
-      delete data.codes[key];res.json(pair(client,random()));return;
+      delete data.codes[key];const tokens=pair(client,random());audit("oauth_code_exchanged");res.json(tokens);return;
     }
     if(b.grant_type==="refresh_token"){
       const t=data.tokens[hash(str(b.refresh_token))];

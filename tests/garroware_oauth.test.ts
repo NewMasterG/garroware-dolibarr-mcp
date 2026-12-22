@@ -49,6 +49,7 @@ describe("GarroWare OAuth", () => {
         const res = await authorize(query);
         expect(res.status).toBe(200);
         expect(res.headers.get("referrer-policy")).toBe("strict-origin");
+        expect(res.headers.get("content-security-policy")).toContain("form-action 'self' "+redirect);
         return (await res.text()).match(/name="ticket" value="([^"]+)"/)![1];
       };
       expect((await post("/authorize",{ticket:await ticket(),approval:"incorrect"})).status).toBe(403);
