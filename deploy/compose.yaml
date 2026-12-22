@@ -28,6 +28,8 @@ services:
       MCP_ALLOWED_ORIGINS: ""
     ports:
       - "127.0.0.1:13100:3100"
+    networks:
+      - proxy
     read_only: true
     cap_drop: [ALL]
     tmpfs:
@@ -41,3 +43,7 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+networks:
+  proxy:
+    external: true
