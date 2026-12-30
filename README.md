@@ -1,3 +1,5 @@
+**GarroWare · Dolibarr 24.0.4** — [Full Operations e configurazione Dockhand](FULL_OPERATIONS.md) · [Profilo base e OAuth](GARROWARE.md). La guida upstream seguente descrive il server originale.
+
 # MCP Dolibarr Enterprise v6.0.0 🚀
 
 [![npm version](https://img.shields.io/npm/v/mcp-dolibarr.svg)](https://www.npmjs.com/package/mcp-dolibarr)
