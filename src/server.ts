@@ -1,3 +1,6 @@
+import { catalog } from './security/catalog.js';
+import { isOperationTool } from './security/operation-policy.js';
+import { OperationError, operationTools } from './security/operations.js';
 /**
  * src/server.ts — MCP Dolibarr v5.2.0 — COMPLET 100% + FONCTIONNALITÉS AVANCÉES
  * Digital Factory Senegal — https://digitalfactory.sn
@@ -133,7 +136,7 @@ export function createServer(): Server {
   const candidates = ALL_TOOLS as unknown as ToolDefinition[];
   // The protected profile substitutes audited, narrow implementations for upstream writes.
   const tools = exposeTools(garrowareProfile()
-    ? [...candidates.filter(t => !isGarroWareWrite(t.name)), ...GARROWARE_WRITE_TOOLS]
+    ? [...candidates.filter(t => !isGarroWareWrite(t.name)), ...GARROWARE_WRITE_TOOLS, ...operationTools as unknown as ToolDefinition[]]
     : candidates);
   const byName = new Map(tools.map((t) => [t.name, t]));
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
@@ -146,6 +149,21 @@ export function createServer(): Server {
     };
     const tool = byName.get(name);
     if (!tool || !isToolEnabled(name)) return refuse(`Outil indisponible : ${name}`);
+    if (isOperationTool(name)) {
+      // Only server-defined operation names enter the audit trail. The token,
+      // preview, nested values and any unrecognized input stay out of logs.
+      const key = rawArgs?.operation;
+      const event = typeof key === 'string' && catalog.has(key) ? name + '/' + key : name;
+      try {
+        const output = await api.operations.call(name, rawArgs ?? {});
+        logToolCall(event, {}, "ok", Date.now() - t0);
+        return { content: [{ type: "text" as const, text: wrapResult(output) }] };
+      } catch (error) {
+        logToolCall(event, {}, "error", Date.now() - t0);
+        const reason = error instanceof OperationError ? error.message : 'Risorsa non verificabile. Controlla modulo, permessi e parametri.';
+        return { content: [{ type: "text" as const, text: reason }], isError: true };
+      }
+    }
     const checked = checkArguments(tool, (rawArgs as Record<string, unknown>) || {});
     if ("error" in checked) return refuse(checked.error);
     try {

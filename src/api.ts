@@ -1,3 +1,4 @@
+import { Operations } from './security/operations.js';
 import { garrowareProfile, controlledWriteEnabled, isControlledWriteRoute } from './security/profile.js';
 import axios, { AxiosInstance, AxiosResponse } from 'axios';
 import { maskSetupResponse } from './security/secrets.js';
@@ -20,6 +21,7 @@ export class DolibarrAPIError extends Error {
 
 export class DolibarrAPI {
   private client: AxiosInstance;
+  readonly operations: Operations;
   public baseURL: string;
 
   constructor(baseURL: string, apiKey: string) {
@@ -43,6 +45,7 @@ export class DolibarrAPI {
     });
 
     // Interceptor for clean error messages
+    this.operations = new Operations(this.client);
     this.client.interceptors.response.use(
       (response) => response,
       (error) => {

@@ -1,6 +1,10 @@
-# GarroWare Dolibarr MCP — Controlled read/write profile
+# GarroWare Dolibarr MCP · Dolibarr 24.0.4
 
-Maintained fork of [digitalfactorysn/mcp-dolibarr](https://github.com/digitalfactorysn/mcp-dolibarr) (MIT). Target: Dolibarr 24.0.3. This is a staged security-focused integration, **not an authorization to deploy**.
+Sul branch `garroware/full-operations` il [profilo Full Operations](FULL_OPERATIONS.md) aggiunge un catalogo di operazioni REST autorizzabili singolarmente. Le istruzioni sotto descrivono il profilo base, ancora predefinito.
+
+## Profilo base
+
+Maintained fork of [digitalfactorysn/mcp-dolibarr](https://github.com/digitalfactorysn/mcp-dolibarr) (MIT). Target: Dolibarr 24.0.4. This is a staged security-focused integration, **not an authorization to deploy**.
 
 ## Current guarantees and limits
 
@@ -11,7 +15,7 @@ Maintained fork of [digitalfactorysn/mcp-dolibarr](https://github.com/digitalfac
 - Invoice `status` now accepts `draft | unpaid | paid | cancelled`, matching the Dolibarr 24 REST API.
 - Third-party creation and REST errors no longer echo raw business payloads into logs.
 - The upstream root-password SSH deployment workflow has been removed on the GarroWare branch.
-- Controlled writes use separate, scalar-only schemas and narrow payloads. Draft invoice/proposal creation and line addition use Dolibarr 24.0.3 REST contracts; line addition requires a fresh confirmed draft read. Explicit price, VAT and product/service type are required. No Senegal-specific VAT defaults or hard-coded author IDs are used.
+- Controlled writes use separate, scalar-only schemas and narrow payloads. Draft invoice/proposal creation and line addition use Dolibarr 24.0.4 REST contracts; line addition requires a fresh confirmed draft read. Explicit price, VAT and product/service type are required. No Senegal-specific VAT defaults or hard-coded author IDs are used.
 - Readback distinguishes acknowledged from verified writes. An uncertain write must never be retried automatically. There is no durable idempotency, transactional locking across external writers, or guarantee that custom Dolibarr triggers are side-effect-free.
 - **Not yet guaranteed:** completeness of financial KPI tools, all optional module responses, live CRUD integration, live ChatGPT authentication interoperability, correctness of other upstream workflows.
 
